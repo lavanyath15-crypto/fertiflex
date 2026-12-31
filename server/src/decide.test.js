@@ -19,7 +19,7 @@ const decide = ({ plot, settings, weather, reading, ...rest } = {}) =>
     },
     weather: weather === null ? null : { day: '2026-11-12', et0: 5.2, rain: 0, tempMax: 31, ...weather },
     reading: reading === null ? null : { at: minutesAgo(2), moistureRaw: rawFor(28), soilTempC: 24, ...reading },
-    deviceState: 'IDLE', today: '2026-11-12', now, litresToday: 0, usedDoseKeys: [], hasOpenJob: false,
+    deviceState: 'IDLE', today: '2026-11-12', now, litresToday: 0, usedDoseKeys: [], daysSinceDose: null, hasOpenJob: false,
     ...rest,
   })
 
@@ -43,6 +43,13 @@ describe('fertilizer inside a job', () => {
 
   test('a dose already given is not repeated', () => {
     expect(decide({ usedDoseKeys: ['flowering-2'] })).toMatchObject(waterOnly(/already given/i))
+  })
+  test('doses are at least half a slot apart: 2 days in flowering, 4 in fruiting', () => {
+    expect(decide({ daysSinceDose: 1 })).toMatchObject(waterOnly(/1 day ago/))
+    expect(decide({ daysSinceDose: 2 }).doseKey).toBe('flowering-2')
+    const fruiting = { plot: { plantingDay: '2026-09-01' } }
+    expect(decide({ ...fruiting, daysSinceDose: 3 })).toMatchObject(waterOnly(/3 days ago/))
+    expect(decide({ ...fruiting, daysSinceDose: 4 }).doseKey).toBe('fruiting-1')
   })
   test('heavy rain holds the dose', () => {
     expect(decide({ weather: { et0: 20, rain: 11 } })).toMatchObject(waterOnly(/rain/i))

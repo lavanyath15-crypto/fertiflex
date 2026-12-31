@@ -11,7 +11,7 @@ const notNeeded = (code, message) => ({ kind: 'notNeeded', code, message })
 
 // Decides what one plot needs. Everything it depends on is passed in.
 export function decidePlot({
-  plot, crop, settings, weather, reading, deviceState, today, now, litresToday, usedDoseKeys, hasOpenJob,
+  plot, crop, settings, weather, reading, deviceState, today, now, litresToday, usedDoseKeys, daysSinceDose, hasOpenJob,
 }) {
   const missing = []
   if (!(plot.areaM2 > 0)) missing.push('plot area')
@@ -51,7 +51,7 @@ export function decidePlot({
   }
 
   const litres = Math.min(need.litres, settings.tankLitres)
-  const fertilizer = decideFertilizer({ plot, crop, settings, weather, reading, growth, usedDoseKeys })
+  const fertilizer = decideFertilizer({ plot, crop, settings, weather, reading, growth, usedDoseKeys, daysSinceDose })
 
   return {
     kind: 'job',
@@ -77,11 +77,17 @@ export function decidePlot({
   }
 }
 
-function decideFertilizer({ plot, crop, settings, weather, reading, growth, usedDoseKeys }) {
+function decideFertilizer({ plot, crop, settings, weather, reading, growth, usedDoseKeys, daysSinceDose }) {
   const none = (note) => ({ mlA: 0, mlB: 0, note, shortfall: { p: 0, k: 0 } })
 
   if (!growth.doseKey) return none('The fertilizer season for this crop is over.')
   if (usedDoseKeys.includes(growth.doseKey)) return none('The current fertilizer dose was already given.')
+  // Without this gap, a dose late in one slot could be followed by one the next day.
+  const minGapDays = Math.floor(settings.stageDays[growth.stageIndex] / settings.dosesPerStage / 2) + 1
+  if (daysSinceDose != null && daysSinceDose < minGapDays) {
+    const ago = daysSinceDose === 0 ? 'today' : `${daysSinceDose} day${daysSinceDose === 1 ? '' : 's'} ago`
+    return none(`The last fertilizer dose was given ${ago}.`)
+  }
   if (weather.rain > settings.rainHoldMm) return none(`Fertilizer is on hold: ${weather.rain} mm of rain is expected.`)
   if (reading.soilTempC != null && reading.soilTempC < settings.coldHoldC) {
     return none(`Fertilizer is on hold: the soil is cold (${reading.soilTempC} °C).`)

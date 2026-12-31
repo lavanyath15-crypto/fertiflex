@@ -1,7 +1,7 @@
 export const STAGES = ['vegetative', 'flowering', 'fruiting']
 
 const DAY_MS = 86_400_000
-const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS)
+export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS)
 
 // Days are 'YYYY-MM-DD'. Each stage's doses are spread evenly over its days, and
 // doseKey names the dose that is due, so one dose can never be given twice.
