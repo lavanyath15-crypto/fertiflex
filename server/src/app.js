@@ -4,6 +4,7 @@ import { createAuth } from './auth.js'
 import { JobError } from './jobs.js'
 import { deviceRoutes } from './routes/device.js'
 import { farmerRoutes } from './routes/farmer.js'
+import { historyRoutes } from './routes/history.js'
 import { InvalidInput } from './validate.js'
 
 export function createApp({ config, now = () => new Date(), webDir = null }) {
@@ -20,7 +21,7 @@ export function createApp({ config, now = () => new Date(), webDir = null }) {
   // Keys and sessions are checked before a request body is read.
   api.use('/device', auth.requireDevice, express.json({ limit: '20kb' }), deviceRoutes(now))
   api.use(express.json({ limit: '50kb' }), auth.router)
-  api.use(auth.requireFarmer, farmerRoutes(now))
+  api.use(auth.requireFarmer, farmerRoutes(now), historyRoutes(now))
   api.use((_req, res) => res.status(404).json({ error: { code: 'notFound', message: 'There is nothing at this address.' } }))
   app.use('/api', api)
 

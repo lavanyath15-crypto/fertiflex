@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { send, usePolling, whenSignedOut } from './api.js'
+import { History } from './screens/History.jsx'
 import { Home } from './screens/Home.jsx'
 import { Jobs } from './screens/Jobs.jsx'
 import { Login } from './screens/Login.jsx'
+import { Plots } from './screens/Plots.jsx'
 
-const SCREENS = { home: ['Home', Home], jobs: ['Jobs', Jobs] }
+const SCREENS = { home: ['Home', Home], jobs: ['Jobs', Jobs], plots: ['Plots', Plots], history: ['History', History] }
 
 function useScreen() {
   const read = () => (Object.hasOwn(SCREENS, window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'home')

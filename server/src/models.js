@@ -24,6 +24,7 @@ const reading = new Schema({
   plotId: String,
   at: Date,
   moistureRaw: Number,
+  moisture: Number, // % with the calibration of that moment
   soilTempC: Number,
 }, options)
 reading.index({ plotId: 1, at: -1 })

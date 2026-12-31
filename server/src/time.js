@@ -12,6 +12,11 @@ export function localDay(date, timezone) {
   return `${year}-${month}-${day}`
 }
 
+export function localClock(date, timezone) {
+  const { hour, minute } = partsOf(date, timezone)
+  return `${hour}:${minute}`
+}
+
 export function minuteOfDay(date, timezone) {
   const { hour, minute } = partsOf(date, timezone)
   return Number(hour) * 60 + Number(minute)

@@ -51,10 +51,15 @@ function pick(body, checks) {
   return Object.fromEntries(sent.map((key) => [key, checks[key](body[key], key)]))
 }
 
+function realDay(value, field) {
+  const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null
+  if (!date || Number.isNaN(+date) || date.toISOString().slice(0, 10) !== value) fail(field, 'Enter a real date.')
+  return value
+}
+
 function plantingDay(today) {
   return (value, field) => {
-    const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null
-    if (!date || Number.isNaN(+date) || date.toISOString().slice(0, 10) !== value) fail(field, 'Enter a real date.')
+    realDay(value, field)
     if (value > today) fail(field, 'The planting date cannot be in the future.')
     return value
   }
@@ -129,6 +134,16 @@ export function checkSettingsInput(body, stored) {
       return crops
     },
   })
+}
+
+// An empty filter means "everything".
+export function checkHistoryQuery({ type, plot = '', from = '', to = '' }) {
+  if (!['readings', 'jobs', 'faults'].includes(type)) fail('type', 'Choose readings, jobs or faults.')
+  if (!['', 'A', 'B'].includes(plot)) fail('plot', 'The plot must be A or B.')
+  if (from !== '') realDay(from, 'from')
+  if (to !== '') realDay(to, 'to')
+  if (from && to && from > to) fail('from', 'The first day must not be after the last day.')
+  return { type, plot, from, to }
 }
 
 // 85 is what the probe says before its first measurement, and -127 means unplugged.
