@@ -85,6 +85,11 @@ test('a job that replaces another says so', () => {
   show([job({ reasons: { ...job().reasons, replaces: true } })])
   expect(screen.getByText(/replaces an earlier one/i)).toBeInTheDocument()
 })
+test('"already has an open job" is not shown once that job is closed', () => {
+  const lastDecision = { kind: 'blocked', code: 'openJob', message: 'This plot already has an open job.', at: '' }
+  show([], { plots: [plot({ lastDecision })] })
+  expect(screen.getByText(/No open job/)).toBeInTheDocument()
+})
 test('plots without a job are listed with their reason', () => {
   const lastDecision = { kind: 'notNeeded', code: 'noNeed', message: 'This plot has had enough water today.', at: '' }
   show([job()], { plots: [plot(), plot({ id: 'B', lastDecision })] })

@@ -16,5 +16,8 @@ export const stepName = (step) => STEP_NAMES[step] ?? step
 // Why a plot has no open job, in words.
 export function whyNoJob({ lastDecision }) {
   if (!lastDecision) return 'Not checked yet today.'
-  return lastDecision.message ?? 'No open job. Tap "Check now" for a new suggestion.'
+  const { code, message } = lastDecision
+  // That job has been closed since the check.
+  if (message && code !== 'openJob') return message
+  return 'No open job. Tap "Check now" for a new suggestion.'
 }
