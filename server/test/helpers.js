@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import mongoose from 'mongoose'
 import { vi } from 'vitest'
 import { connect, seed } from '../src/db.js'
@@ -5,7 +6,7 @@ import { Job, Plot, Reading, Settings } from '../src/models.js'
 import { clearWeatherCache } from '../src/weather.js'
 
 // Each test worker has its own database, so test files can run side by side.
-export const TEST_DB = `mongodb://127.0.0.1:27017/fertiflex_test_${process.env.VITEST_POOL_ID ?? 1}`
+export const TEST_DB = `mongodb://127.0.0.1:27017/fertiflex_test_${basename(process.cwd())}_${process.env.VITEST_POOL_ID ?? 1}`
 
 // A moment on the farm's 12 November 2026, which is day 42 for the plots below.
 export const at = (time, day = '2026-11-12') => new Date(`${day}T${time}:00+05:30`)
@@ -32,9 +33,12 @@ export async function freshFarm() {
   setWeather({})
 }
 
+const realFetch = globalThis.fetch
+
 export function setWeather({ et0 = 5.2, rain = 0, tempMax = 31 }) {
   clearWeatherCache()
-  vi.stubGlobal('fetch', async (url) => {
+  vi.stubGlobal('fetch', async (url, options) => {
+    if (String(url).startsWith('http://127.0.0.1:')) return realFetch(url, options)
     const start = Date.parse('2026-11-01')
     const time = Array.from({ length: 60 }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10))
     if (!String(url).includes('open-meteo')) throw new Error(`Unexpected request in a test: ${url}`)

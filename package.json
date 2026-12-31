@@ -6,7 +6,8 @@
     "node": ">=24"
   },
   "workspaces": [
-    "server"
+    "server",
+    "simulator"
   ],
   "scripts": {
     "test": "vitest run --root scripts && npm test --workspaces --if-present",
