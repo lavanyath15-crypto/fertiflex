@@ -1,4 +1,5 @@
 import { checkPlot, recheck } from './checks.js'
+import mongoose from 'mongoose'
 import { Device, Job, Plot } from './models.js'
 
 // Every change of a job's status happens here. Each one is a single database
@@ -19,7 +20,7 @@ const change = (id, from, set, unset) =>
   Job.findOneAndUpdate({ _id: id, status: { $in: from } }, { $set: set, ...(unset && { $unset: unset }) }, { returnDocument: 'after' }).lean()
 
 async function find(id) {
-  const job = await Job.findById(id).lean()
+  const job = mongoose.isValidObjectId(id) ? await Job.findById(id).lean() : null
   if (!job) throw new JobError('notFound', 'This job does not exist.')
   return job
 }
@@ -62,6 +63,8 @@ export async function reject(id, now) {
   await find(id)
   const rejected = await change(id, ['suggested', 'approved'], { status: 'rejected', finishedAt: now }, CLOSED)
   if (!rejected) throw new JobError('tooLate', 'This job can no longer be rejected.')
+  // The farmer said no for today, so the morning check must not ask again.
+  await Plot.updateOne({ _id: rejected.plotId }, { lastCheckDay: rejected.day })
   return rejected
 }
 

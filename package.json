@@ -10,6 +10,8 @@
   ],
   "scripts": {
     "test": "vitest run --root scripts && npm test --workspaces --if-present",
-    "setup": "node scripts/setup.js"
+    "setup": "node scripts/setup.js",
+    "start": "node server/src/index.js",
+    "device": "node simulator/src/run.js"
   }
 }

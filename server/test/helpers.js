@@ -4,7 +4,8 @@ import { connect, seed } from '../src/db.js'
 import { Job, Plot, Reading, Settings } from '../src/models.js'
 import { clearWeatherCache } from '../src/weather.js'
 
-export const TEST_DB = 'mongodb://127.0.0.1:27017/fertiflex_test'
+// Each test worker has its own database, so test files can run side by side.
+export const TEST_DB = `mongodb://127.0.0.1:27017/fertiflex_test_${process.env.VITEST_POOL_ID ?? 1}`
 
 // A moment on the farm's 12 November 2026, which is day 42 for the plots below.
 export const at = (time, day = '2026-11-12') => new Date(`${day}T${time}:00+05:30`)
@@ -20,7 +21,7 @@ export async function stopDb() {
 
 // An empty database, then two plots and a machine that are fully set up.
 export async function freshFarm() {
-  if (mongoose.connection.name !== 'fertiflex_test') throw new Error('Refusing to clear a non-test database')
+  if (!mongoose.connection.name.startsWith('fertiflex_test')) throw new Error('Refusing to clear a non-test database')
   await Promise.all(Object.values(mongoose.models).map((m) => m.deleteMany({})))
   await seed()
   await Plot.updateMany({}, { areaM2: 2, plantingDay: '2026-10-01', soilTest: { n: 400, p: 15, k: 200 } })
