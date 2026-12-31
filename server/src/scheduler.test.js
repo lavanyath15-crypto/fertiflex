@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { checkPlot } from './checks.js'
-import { reject } from './jobs.js'
+import { approve, reject } from './jobs.js'
 import { Job, Plot } from './models.js'
 import { tick } from './scheduler.js'
 import { addReading, at, freshFarm, jobsOf, startDb, stopDb } from '../test/helpers.js'
@@ -60,6 +60,15 @@ test('a suggestion is withdrawn when the soil becomes wet', async () => {
   await tick(at('08:01'))
   expect((await jobsOf('A'))[0].status).toBe('withdrawn')
   expect((await Plot.findById('A').lean()).lastDecision.code).toBe('wet')
+})
+test('an approved job is withdrawn too when the soil becomes wet', async () => {
+  await addReading('A', at('06:00'))
+  await tick(at('06:00'))
+  const [job] = await jobsOf('A')
+  await approve(job._id, at('06:01'))
+  await addReading('A', at('06:10'), { moisture: 75 })
+  await tick(at('06:11'))
+  expect((await jobsOf('A'))[0].status).toBe('withdrawn')
 })
 test('the next morning is checked again', async () => {
   await addReading('A', at('06:00'), { moisture: 75 })

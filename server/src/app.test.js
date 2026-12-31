@@ -85,6 +85,10 @@ describe('the machine', () => {
     await device('post', '/api/device/readings').send({}).expect(400)
     expect(await Reading.countDocuments()).toBe(0)
   })
+  test('a state the app does not know is refused, so a misspelt FAULT is noticed', async () => {
+    await device('post', '/api/device/readings').send(readings({ state: 'ERROR' })).expect(400)
+    await device('post', '/api/device/readings').send(readings({ state: 'DOSE CHECK' })).expect(200)
+  })
   test('a full job goes from check to done', async () => {
     await device('post', '/api/device/readings').send(readings()).expect(200)
     await farmer.post('/api/check-now').send({ plotId: 'A' }).expect(200)
@@ -171,7 +175,7 @@ describe('saving plots', () => {
   test.each([
     ['areaM2', { areaM2: -2 }], ['areaM2', { areaM2: '2' }], ['plantingDay', { plantingDay: '2026-11-13' }],
     ['plantingDay', { plantingDay: '2026-02-31' }], ['soilWet', { soilDry: 2000, soilWet: 2000 }], ['soilWet', { soilWet: 3500 }],
-    ['threshold', { threshold: 0 }], ['crop', { crop: 'constructor' }], ['soilTest.p', { soilTest: { n: 1, p: -1, k: 1 } }],
+    ['soilDry', { soilDry: 4095 }], ['soilWet', { soilWet: 20 }], ['threshold', { threshold: 0 }], ['crop', { crop: 'constructor' }], ['soilTest.p', { soilTest: { n: 1, p: -1, k: 1 } }],
   ])('%s is refused by name: %j', async (field, body) => {
     const res = await farmer.put('/api/plots/A').send(body).expect(400)
     expect(res.body.error).toMatchObject({ code: 'invalid', field, message: expect.any(String) })

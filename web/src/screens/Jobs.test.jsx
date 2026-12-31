@@ -77,6 +77,14 @@ test('a lost job asks the farmer to look first, then answer', async () => {
   await userEvent.click(screen.getByRole('button', { name: /^No/ }))
   expect(calls[0]).toEqual({ key: 'POST /api/jobs/j1/resolve', body: { delivered: false } })
 })
+test('a lost job with fertilizer already dosed warns about the tank', () => {
+  show([job({ status: 'unknown', step: 'DELIVER', mlADelivered: 43.2 })])
+  expect(screen.getByText(/tank may still hold fertilizer/i)).toBeInTheDocument()
+})
+test('a job that replaces another says so', () => {
+  show([job({ reasons: { ...job().reasons, replaces: true } })])
+  expect(screen.getByText(/replaces an earlier one/i)).toBeInTheDocument()
+})
 test('plots without a job are listed with their reason', () => {
   const lastDecision = { kind: 'notNeeded', code: 'noNeed', message: 'This plot has had enough water today.', at: '' }
   show([job()], { plots: [plot(), plot({ id: 'B', lastDecision })] })

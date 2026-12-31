@@ -9,7 +9,7 @@ const CHECK_UNTIL = 18 * 60
 // Runs every minute.
 export async function tick(now) {
   await sweep(now)
-  for (const job of await Job.find({ status: 'suggested' }).lean()) await reconcile(job, now)
+  for (const job of await Job.find({ status: { $in: ['suggested', 'approved'] } }).lean()) await reconcile(job, now)
 
   // The first check of the day also runs late, for example when the laptop was
   // asleep at 6:00. A blocked check is tried again on the next tick.

@@ -15,6 +15,11 @@ describe('moisturePercent', () => {
     expect(moisturePercent(4095, 3000, 1200)).toBeNull()
     expect(moisturePercent(0, 3000, 1200)).toBeNull()
   })
+  test('the very ends of the scale mean unplugged, whatever the calibration', () => {
+    expect(moisturePercent(4095, 3800, 800)).toBeNull()
+    expect(moisturePercent(4095, 4000, 2000)).toBeNull()
+    expect(moisturePercent(0, 3000, 250)).toBeNull()
+  })
   test('a missing reading gives null', () => {
     expect(moisturePercent(null, 3000, 1200)).toBeNull()
     expect(moisturePercent(undefined, 3000, 1200)).toBeNull()

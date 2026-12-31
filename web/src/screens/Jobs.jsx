@@ -70,6 +70,7 @@ function JobCard({ job, plot, busy, act }) {
       {job.status === 'unknown' && (
         <div className="notice warn">
           <p>Contact with the machine was lost during this job. Please check the plot and the machine first.</p>
+          {(job.mlADelivered > 0 || job.mlBDelivered > 0) && <p>The tank may still hold fertilizer. Empty it before the next job, and not onto the soil.</p>}
           <p><strong>Was it delivered?</strong></p>
           <div className="actions">
             <button disabled={busy} onClick={() => act('resolve', { delivered: true })}>Yes, it was</button>
@@ -92,12 +93,13 @@ function Amounts({ job }) {
 }
 
 function Reasons({ job }) {
-  const { et0, kc, etc, rain, moisture, threshold, litresNeeded, fertilizerNote, shortfall } = job.reasons
+  const { et0, kc, etc, rain, moisture, threshold, litresNeeded, fertilizerNote, shortfall, replaces } = job.reasons
   const later = litresNeeded - job.litres
   return (
     <div className="reasons">
       <h3>Why</h3>
       <ul>
+        {replaces && <li>This job replaces an earlier one, because conditions changed.</li>}
         <li>Soil moisture is {moisture}%, and the limit is {threshold}%.</li>
         <li>The crop uses {et0} × {kc} = {round(etc)} mm today, with {rain} mm of rain expected.</li>
         {later > 0.05 && <li>The tank is too small for all of it. The other {round(later)} L will come as another job.</li>}

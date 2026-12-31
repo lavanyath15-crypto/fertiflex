@@ -22,12 +22,12 @@ async function show(routes = {}) {
 }
 const sentBody = (calls, key) => calls.find((c) => c.key === key)?.body
 
-test('saves a plot as numbers, with an empty soil test left out', async () => {
+test('saves only what was changed, as numbers, so an old form cannot undo newer settings', async () => {
   const { a, calls } = await show({ 'PUT /api/plots/A': plot('A', { areaM2: 2.5 }) })
   await userEvent.type(a.getByLabelText(/Area/), '2.5')
   await userEvent.click(a.getByRole('button', { name: 'Save' }))
   expect(await a.findByText('Saved')).toBeInTheDocument()
-  expect(sentBody(calls, 'PUT /api/plots/A')).toMatchObject({ crop: 'tomato', areaM2: 2.5, soilTest: null, threshold: 60 })
+  expect(sentBody(calls, 'PUT /api/plots/A')).toEqual({ areaM2: 2.5 })
 })
 test("the server's error appears beside its field, and what was typed stays", async () => {
   const { a } = await show({ 'PUT /api/plots/A': { status: 400, body: { error: { code: 'invalid', field: 'soilTest.p', message: 'Enter 0 or more.' } } } })
@@ -59,10 +59,7 @@ test('percentages are shown as percent and sent as shares', async () => {
   await userEvent.click(machine.getByRole('button', { name: 'Save' }))
   await machine.findByText('Saved')
   const body = sentBody(calls, 'PUT /api/settings')
-  expect(body.stageShare).toEqual([0.3, 0.45, 0.3])
-  expect(body.basal.n).toBe(0.33)
-  expect(body).not.toHaveProperty('location')
-  expect(body.crops.tomato.kc).toEqual([0.6, 1.15, 0.8])
+  expect(body).toEqual({ stageShare: [0.3, 0.45, 0.3] })
 })
 test('changing crop numbers without a source shows the error at the source field', async () => {
   const message = 'Say where these numbers come from.'
@@ -70,6 +67,26 @@ test('changing crop numbers without a source shows the error at the source field
   await userEvent.click(machine.getByRole('button', { name: 'Save' }))
   expect(await machine.findByText(message)).toBeVisible()
   expect(machine.getByLabelText(/Tomato.*source/i)).toHaveAccessibleDescription(new RegExp(message))
+})
+test('an emptied soil test is sent as none', async () => {
+  const { a, calls } = await show({ 'GET /api/plots/A': plot('A', { soilTest: { n: 1, p: 2, k: 3 } }), 'PUT /api/plots/A': plot('A') })
+  for (const name of [/Nitrogen/, /Phosphorus/, /Potassium/]) await userEvent.clear(a.getByLabelText(name))
+  await userEvent.click(a.getByRole('button', { name: 'Save' }))
+  await a.findByText('Saved')
+  expect(sentBody(calls, 'PUT /api/plots/A')).toEqual({ soilTest: null })
+})
+test('changed crop numbers are sent with the crop names', async () => {
+  const { machine, calls } = await show({ 'PUT /api/settings': settings })
+  await userEvent.type(machine.getByLabelText(/Tomato.*source/i), 'KVK')
+  await userEvent.click(machine.getByRole('button', { name: 'Save' }))
+  await machine.findByText('Saved')
+  const { crops } = sentBody(calls, 'PUT /api/settings')
+  expect(crops.tomato).toEqual({ ...settings.crops.tomato, source: 'KVK' })
+  expect(crops.chilli.name).toBe('Chilli')
+})
+test('demo crop numbers are labelled until every crop has a source', async () => {
+  const { machine } = await show()
+  expect(machine.getByText('Demo values')).toBeInTheDocument()
 })
 test('a lost connection is shown and nothing typed is lost', async () => {
   const { a } = await show({ 'PUT /api/plots/A': () => { throw new TypeError('Failed to fetch') } })

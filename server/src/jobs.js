@@ -25,8 +25,9 @@ async function find(id) {
   return job
 }
 
-// Compares a suggestion with what the plot needs now. A suggestion that is no
-// longer right is withdrawn, and replaced if the plot still needs something.
+// Compares a job that has not been collected yet with what the plot needs now.
+// If it is no longer right it is withdrawn, and replaced by a new suggestion if
+// the plot still needs something.
 export async function reconcile(job, now) {
   const decision = await recheck(job, now)
   if (decision.kind === 'blocked') return decision
@@ -40,11 +41,11 @@ export async function reconcile(job, now) {
   }
   const lower = ['litres', 'mlA', 'mlB'].some((x) => decision[x] < job[x] * 0.9)
   if (!lower) return { kind: 'ok' }
-  if (await withdraw(job, now)) await checkPlot(job.plotId, now)
+  if (await withdraw(job, now)) await checkPlot(job.plotId, now, { replaces: true })
   return { kind: 'changed', code: 'changed', message: 'Conditions changed, so this job was replaced. Check the new numbers.' }
 }
 
-const withdraw = (job, now) => change(job._id, ['suggested'], { status: 'withdrawn', finishedAt: now }, CLOSED)
+const withdraw = (job, now) => change(job._id, ['suggested', 'approved'], { status: 'withdrawn', finishedAt: now }, CLOSED)
 
 export async function approve(id, now) {
   const job = await find(id)
@@ -68,27 +69,36 @@ export async function reject(id, now) {
   return rejected
 }
 
-// The farmer's answer to "Was it delivered?" after contact was lost.
+// The farmer's answer to "Was it delivered?" after contact was lost. After "no",
+// amounts the machine had already reported stay, because they are in the tank or soil.
 export async function resolve(id, delivered, now) {
   const job = await find(id)
   const outcome = delivered
     ? { status: 'done', litresDelivered: job.litres, mlADelivered: job.mlA, mlBDelivered: job.mlB }
-    : { status: 'fault', fault: 'Not delivered, according to the farmer', litresDelivered: 0, mlADelivered: 0, mlBDelivered: 0 }
+    : { status: 'fault', fault: 'Not delivered, according to the farmer' }
   const resolved = await change(id, ['unknown'], { ...outcome, resolvedBy: 'farmer', finishedAt: now }, CLOSED)
   if (!resolved) throw new JobError('notUnknown', 'This job already has a result.')
   return resolved
 }
 
-// The next approved job for the machine. A job is only ever handed out once.
+// The next approved job for the machine. A job is only ever handed out once, and
+// only if it is still right: a late report, a new reading or a changed setting may
+// have made it wrong since the farmer approved it.
 export async function takeNext(now) {
   const device = await Device.findById('main').lean()
-  if (device.state === 'FAULT') return null
+  if (device.state === 'FAULT' || await Job.exists({ active: true })) return null
+  const approved = await Job.find({ status: 'approved', expiresAt: { $gt: now } }).sort({ approvedAt: 1 }).lean()
+  for (const job of approved) {
+    if ((await reconcile(job, now)).kind !== 'ok') continue
+    const next = await handOut(job._id, now)
+    if (next) return next
+  }
+  return null
+}
+
+async function handOut(id, now) {
   try {
-    const job = await Job.findOneAndUpdate(
-      { status: 'approved', expiresAt: { $gt: now } },
-      { $set: { status: 'sent', sentAt: now, lastReportAt: now, active: true } },
-      { sort: { approvedAt: 1 }, returnDocument: 'after' },
-    ).lean()
+    const job = await change(id, ['approved'], { status: 'sent', sentAt: now, lastReportAt: now, active: true })
     if (!job) return null
     return {
       id: String(job._id), plot: job.plotId, litres: job.litres, mlA: job.mlA, mlB: job.mlB,

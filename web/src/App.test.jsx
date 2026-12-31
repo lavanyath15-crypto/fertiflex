@@ -31,6 +31,14 @@ test('the data refreshes every 5 seconds', async () => {
   await act(() => vi.advanceTimersByTimeAsync(5000))
   expect(calls).toHaveLength(2)
 })
+test('a slow server still shows its data, because no new request starts while one is running', async () => {
+  vi.useFakeTimers()
+  const { calls } = fakeServer({ 'GET /api/overview': () => new Promise((r) => setTimeout(() => r(overview()), 8000)) })
+  render(<App />)
+  await act(() => vi.advanceTimersByTimeAsync(8000))
+  expect(calls).toHaveLength(1)
+  expect(screen.getByRole('article', { name: 'Plot A' })).toBeInTheDocument()
+})
 test('when the server cannot be reached, the last data stays with a warning', async () => {
   vi.useFakeTimers()
   const { routes } = fakeServer({ 'GET /api/overview': overview() })

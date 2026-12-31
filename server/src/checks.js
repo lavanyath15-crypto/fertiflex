@@ -50,14 +50,15 @@ function suggestionExpiry(now, today, timezone) {
   return new Date(Math.min(usual, farmTime(today, '23:59', timezone)))
 }
 
-export async function checkPlot(plotId, now) {
+// `replaces` marks a suggestion that takes the place of a withdrawn one.
+export async function checkPlot(plotId, now, { replaces = false } = {}) {
   const { decision, today, timezone } = await decideNow(plotId, now)
   let result = decision
   if (decision.kind === 'job') {
     const { litres, mlA, mlB, doseKey, reasons } = decision
     try {
       await Job.create({
-        plotId, day: today, status: 'suggested', litres, mlA, mlB, doseKey, reasons,
+        plotId, day: today, status: 'suggested', litres, mlA, mlB, doseKey, reasons: { ...reasons, replaces },
         suggestedAt: now, expiresAt: suggestionExpiry(now, today, timezone), openPlot: plotId,
       })
     } catch (error) {

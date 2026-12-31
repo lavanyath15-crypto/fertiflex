@@ -51,7 +51,8 @@ Each start begins with 28% moisture in plot A and 52% in plot B.
 
 ## How it decides
 
-- **Every morning at 6:00**, or as soon as the laptop is awake after that, each plot is checked. "Check now" does the same at any time.
+- **Every morning at 6:00** each plot is checked. If the laptop was asleep, this happens when it wakes up, but only before 18:00. After that the next check is the following morning. "Check now" does the same at any time.
+- **Only correct jobs run:** a job is checked again when you approve it and when the machine collects it. If conditions changed, it is withdrawn and you may get a new one to approve.
 - **Water:** `(ET0 x Kc - rain) / efficiency x area`, minus what was already delivered today. No water if the soil is wet enough.
 - **Fertilizer** is only added to a watering job, and only when it is due.
 - **No suggestion** is made if a reading is over 30 minutes old, or the weather is unknown.
@@ -75,14 +76,23 @@ It uses three addresses and sends its key in the `X-Device-Key` header. The key 
 | `GET /api/device/jobs/next`, every minute while idle | `{"job":null}` or `{"job":{"id":"...","plot":"A","litres":13.3,"mlA":43.2,"mlB":9.6,"expiresInSeconds":1740}}` |
 | `POST /api/device/jobs/:id/report`, on each new step and every 10 seconds | `{"step":"DELIVER","litres":7.4,"mlA":43.2,"mlB":9.6,"result":null,"fault":null}` |
 
-Send the raw sensor number, not a percentage. The last report has `"result":"done"`, or `"result":"fault"` with the reason in `"fault"`. After 5 minutes without a report, the job counts as lost.
+Send the raw sensor number, not a percentage.
+
+`state` in the readings must be `IDLE`, `FAULT` or the current step, spelled exactly like this. Anything else is refused:
+
+`CHECK`, `FILL`, `DOSE`, `STIR`, `DOSE CHECK`, `DELIVER`, `METER`, `FLUSH`, `COMPLETE`
+
+Use the same names for `step` in the reports. While the state is `FAULT`, no job is suggested or handed out.
+
+The last report has `"result":"done"`, or `"result":"fault"` with the reason in `"fault"`. After 5 minutes without a report, the job counts as lost.
 
 The firmware must follow these rules. `simulator/src/FakeDevice.js` shows each one:
 
 1. Save the last job ID in flash and refuse to run it twice.
 2. After a power cut during a job, report a fault. Do not resume.
-3. Keep sending the final report until the server answers.
+3. Keep sending the final report until the server answers, and only then ask for a new job.
 4. Apply its own maximum litres, ml and run times, whatever the job says.
+5. Turn millilitres into pump time with its own ml per second for each pump. The job does not include it, so after each calibration enter the new number in both the firmware and the app.
 
 Fill the mixing tank to the job's litres, measured by the inlet flow meter, and not up to the high float. Otherwise the fertilizer is diluted and part of it goes to waste.
 

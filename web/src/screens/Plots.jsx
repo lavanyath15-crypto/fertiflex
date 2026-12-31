@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { get, send } from '../api.js'
 import { toData, toText } from '../fields.js'
+import { DemoTag } from './Home.jsx'
 
 const plotFields = (crops) => [
   { path: 'crop', label: 'Crop', type: 'select', options: Object.entries(crops).map(([key, crop]) => [key, crop.name]) },
@@ -18,7 +19,7 @@ const MACHINE = [
   { path: 'location.lat', label: 'Farm latitude', hint: 'Right-click your farm in an online map to see both numbers' },
   { path: 'location.lon', label: 'Farm longitude' },
   { path: 'tankLitres', label: 'Usable volume of the mixing tank', unit: 'L' },
-  { path: 'pumpMlPerSec.a', label: 'Dosing pump A', unit: 'ml per second' },
+  { path: 'pumpMlPerSec.a', label: 'Dosing pump A', unit: 'ml per second', hint: 'The ESP32 code needs the same two pump numbers' },
   { path: 'pumpMlPerSec.b', label: 'Dosing pump B', unit: 'ml per second' },
   { path: 'minDoseMl', label: 'Smallest dose the pumps measure well', unit: 'ml' },
   { path: 'stockA.n', label: 'Stock A: nitrogen (N)', unit: 'g per L', hint: 'Grams of fertilizer per litre × % N ÷ 100. For example 200 × 15.5 ÷ 100 = 31' },
@@ -50,20 +51,20 @@ const RULES = [
   { path: 'timezone', label: 'Time zone', type: 'text' },
 ]
 
-// A value that was never set may stay empty. One that was set may not be emptied,
-// so it is sent and the server refuses it.
-const plotBody = (data, plot) => ({
-  ...data,
-  soilTest: Object.values(data.soilTest).every((v) => v === null) ? null : data.soilTest,
-  ...(data.plantingDay === null && plot.plantingDay === null && { plantingDay: undefined }),
-  ...(data.areaM2 === null && plot.areaM2 === null && { areaM2: undefined }),
-})
-function settingsBody(data, settings) {
-  const body = structuredClone(data)
-  for (const [key, crop] of Object.entries(body.crops)) crop.name = settings.crops[key].name
-  if (!settings.location && body.location.lat === null && body.location.lon === null) delete body.location
-  return body
+// Only what the farmer changed is sent, so a form that was opened long ago on
+// another phone cannot bring back old settings.
+function changes(before, after) {
+  return Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])))
 }
+
+const plotBody = ({ soilTest, ...rest }) => ({
+  ...rest,
+  ...(soilTest && { soilTest: Object.values(soilTest).every((v) => v === null) ? null : soilTest }),
+})
+const settingsBody = ({ crops, ...rest }, settings) => ({
+  ...rest,
+  ...(crops && { crops: Object.fromEntries(Object.entries(crops).map(([key, crop]) => [key, { ...crop, name: settings.crops[key].name }])) }),
+})
 
 export function Plots({ refresh }) {
   const [data, setData] = useState(null)
@@ -94,7 +95,7 @@ export function Plots({ refresh }) {
           title={`Plot ${plot.id}`}
           groups={[{ fields: plotFields(settings.crops) }]}
           data={plot}
-          save={async (values) => { const r = await send('PUT', `/api/plots/${plot.id}`, plotBody(values, plot)); await saved(); return r }}
+          save={async (values) => { const r = await send('PUT', `/api/plots/${plot.id}`, plotBody(values)); await saved(); return r }}
         >
           {plot.fertilizerMissing.length > 0 && (
             <p className="notice warn">Fertilizer is off until you add: {plot.fertilizerMissing.join(', ')}. Watering works without it.</p>
@@ -105,7 +106,7 @@ export function Plots({ refresh }) {
         title="Machine and crop settings"
         groups={[
           { fields: MACHINE },
-          { title: 'Crop numbers', fields: Object.entries(settings.crops).flatMap(cropFields) },
+          { title: 'Crop numbers', demo: Object.values(settings.crops).some((crop) => !crop.source), fields: Object.entries(settings.crops).flatMap(cropFields) },
           { title: 'Rules', fields: RULES },
         ]}
         data={settings}
@@ -117,7 +118,8 @@ export function Plots({ refresh }) {
 
 function Form({ title, groups, data, save, children }) {
   const fields = groups.flatMap((g) => g.fields)
-  const [text, setText] = useState(() => toText(data, fields))
+  const [original, setOriginal] = useState(() => toText(data, fields))
+  const [text, setText] = useState(original)
   const [status, setStatus] = useState({})
   const { busy, saved, error } = status
 
@@ -128,7 +130,10 @@ function Form({ title, groups, data, save, children }) {
     event.preventDefault()
     setStatus({ busy: true })
     try {
-      setText(toText(await save(toData(text, fields)), fields))
+      const result = await save(changes(toData(original, fields), toData(text, fields)))
+      const now = toText(result, fields)
+      setOriginal(now)
+      setText(now)
       setStatus({ saved: true })
     } catch (problem) {
       setStatus({ error: problem })
@@ -150,8 +155,8 @@ function Form({ title, groups, data, save, children }) {
     <form className="card" aria-label={title} onSubmit={submit} noValidate>
       <h2>{title}</h2>
       {children}
-      {groups.map(({ title: heading, fields: group }) => (heading
-        ? <Section key={heading} heading={heading} hasError={group.some((f) => f.path === errorPath)}>{grid(group)}</Section>
+      {groups.map(({ title: heading, demo, fields: group }) => (heading
+        ? <Section key={heading} heading={heading} demo={demo} hasError={group.some((f) => f.path === errorPath)}>{grid(group)}</Section>
         : <div key="main">{grid(group)}</div>
       ))}
       {error && !errorPath && <p role="alert" className="notice bad">{error.message}</p>}
@@ -164,12 +169,12 @@ function Form({ title, groups, data, save, children }) {
   )
 }
 
-function Section({ heading, hasError, children }) {
+function Section({ heading, demo, hasError, children }) {
   const [open, setOpen] = useState(false)
   useEffect(() => { if (hasError) setOpen(true) }, [hasError])
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{heading}</summary>
+      <summary>{heading} {demo && <DemoTag />}</summary>
       {children}
     </details>
   )

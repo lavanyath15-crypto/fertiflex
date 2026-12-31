@@ -73,8 +73,8 @@ export function checkPlotInput(body, { plot, settings, now }) {
     plantingDay: plantingDay(localDay(now, settings.timezone)),
     soilTest: orNull(nutrients),
     threshold: num({ min: 1, max: 100 }),
-    soilDry: num({ min: 0, max: 4095 }),
-    soilWet: num({ min: 0, max: 4095 }),
+    soilDry: num({ min: 100, max: 4000 }),
+    soilWet: num({ min: 100, max: 4000 }),
   })
   const { soilDry, soilWet } = { ...plot, ...values }
   if (soilDry - soilWet < 300) fail('soilWet', 'The wet number must be at least 300 below the dry number.')
@@ -149,12 +149,14 @@ export function checkHistoryQuery({ type, plot = '', from = '', to = '' }) {
 // 85 is what the probe says before its first measurement, and -127 means unplugged.
 const cleanSoilTemp = (value) => (typeof value === 'number' && value > -40 && value < 80 ? value : null)
 
+const STATES = ['IDLE', 'FAULT', 'CHECK', 'FILL', 'DOSE', 'STIR', 'DOSE CHECK', 'DELIVER', 'METER', 'FLUSH', 'COMPLETE']
+const stateName = (v, f) => (STATES.includes(v) ? v : fail(f, `The state must be one of: ${STATES.join(', ')}.`))
 const stepName = (v, f) => text(v, f, 30) || fail(f, 'Say what the machine is doing.')
 const faultText = orNull((v, f) => text(v, f, 200))
 
 export function checkReadings(body) {
   const { state, fault = null, plots } = pick(body, {
-    state: stepName,
+    state: stateName,
     fault: faultText,
     plots: (v, f) => {
       if (!Array.isArray(v) || v.length > 2) fail(f, 'Send a list of up to two plots.')

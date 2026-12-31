@@ -34,6 +34,27 @@ describe('getWeather', () => {
     await ask(fetchImpl, at('07:01'))
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
+  test("today's saved result is given at once while a slow request refreshes it", async () => {
+    await ask(async () => reply(good), at('06:00'))
+    let answer
+    const slow = vi.fn(() => new Promise((r) => { answer = r }))
+    expect(await ask(slow, at('08:00'))).toMatchObject({ et0: 5.2 })
+    answer(reply({ ...good, et0_fao_evapotranspiration: [9, 6] }))
+    await vi.waitFor(async () => expect(await ask(slow, at('08:01'))).toMatchObject({ et0: 6 }))
+    expect(slow).toHaveBeenCalledTimes(1)
+  })
+  test('callers at the same time share one request', async () => {
+    const fetchImpl = vi.fn(async () => reply(good))
+    await Promise.all([ask(fetchImpl), ask(fetchImpl), ask(fetchImpl)])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+  test('after a failure it waits a minute before asking again', async () => {
+    const down = vi.fn(async () => { throw new Error('offline') })
+    await ask(down, at('06:00'))
+    await ask(down, new Date(+at('06:00') + 30_000))
+    expect(down).toHaveBeenCalledTimes(1)
+    expect(await ask(async () => reply(good), at('06:02'))).toMatchObject({ et0: 5.2 })
+  })
   test('a new location is asked for straight away', async () => {
     const fetchImpl = vi.fn(async () => reply(good))
     await ask(fetchImpl)
@@ -51,10 +72,12 @@ describe('getWeather', () => {
   })
   test('failure with nothing saved gives null', async () => {
     expect(await ask(async () => { throw new Error('offline') })).toBeNull()
+    clearWeatherCache()
     expect(await ask(async () => ({ ok: false, status: 500 }))).toBeNull()
   })
   test('a missing value gives null, not 0', async () => {
     expect(await ask(async () => reply({ ...good, et0_fao_evapotranspiration: [9, null] }))).toBeNull()
+    clearWeatherCache()
     expect(await ask(async () => reply({ ...good, precipitation_sum: [9, null] }))).toBeNull()
   })
   test('no location gives null without a request', async () => {
