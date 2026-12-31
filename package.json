@@ -1,0 +1,10 @@
+{
+  "name": "fertiflex-app",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "workspaces": ["server"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present"
+  }
+}
